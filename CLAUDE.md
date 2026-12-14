@@ -1,0 +1,39 @@
+## Project context
+
+- Purpose: BKK11 internal tools (รวมภาคกรุงเทพ 11), published on GitHub Pages. Two apps:
+  - `Registration/`: event check-in for BKK11 staff at เขต level and above, on phones, Thai UI, used standing at events.
+  - `Runsheet/`: iPad cue sheet for one ceremony, read live by staff. Content is per event.
+- Stack:
+  - Registration: Next.js 16 static export (`output: "export"`, basePath `/bkk11-utility/registration` in production), React 19, TypeScript, `@supabase/supabase-js`, `@zxing/library` (camera barcode and Codabar scan).
+  - Runsheet: one static `index.html`, no dependencies.
+- Read first: `Registration/AGENTS.md` says this Next.js has breaking changes. Read `node_modules/next/dist/docs/` before writing code.
+- Commands (verified in `Registration/package.json` and `pages.yml`):
+  - In `Registration/`: `npm ci`, `npm run dev`, `npm run build` (writes `out/`), `npm run start`, `npm run typecheck`.
+  - Root: no scripts, no tests, no linter.
+- Deploy: `git push origin main`. `.github/workflows/pages.yml` builds Registration, copies `Runsheet/` to both `/runsheet/` and `/Runsheet/`, writes a root redirect to `registration/`, and deploys to GitHub Pages.
+- Layout:
+  - `Registration/app/login/`: member-code login. Posts to Edge Function `checkin-login`.
+  - `app/events/`: event list, create (one date per round), rename (admins).
+  - `app/event/?id=`: one event. Rounds with attendee counts, search by 8-digit code or name, mark and undo.
+  - `app/page.tsx`: redirects to `/events` or `/login` based on session.
+  - `components/Scan.tsx`: camera scanner (CodaBarReader first). `Top.tsx`, `icons.tsx`.
+  - `lib/supabase-browser.ts`: client. `lib/base.ts`: base path. `lib/dates.ts`.
+  - `supabase/migrations/0001`–`0005`: `checkin_events`, `checkin_records`, round dates, `checkin_admins`, level scope (`checkin_in_scope`). `supabase/functions/checkin-login/`.
+  - `PRODUCT.md`: product brief (users, principles, brand colours, accessibility). Follow it for UI work.
+  - `Runsheet/index.html`: whole cue list, hard-coded. Two cards (now, and next to-do), mic table. Staff edits are saved in the device's localStorage.
+- Key decisions:
+  - Shared Supabase project with BKK11-Tokan and BKK11-MonthlyReport. Reads the `tokan` table. Own tables are reached only through `checkin_*` RPCs.
+  - Check-in must be fast and reversible (`checkin_undo`). One obvious action per row. Touch targets at least 44px. Generous Thai line height (see PRODUCT.md).
+  - Multi-day events have several dated rounds (รอบ). Attendance is counted per round.
+  - Runsheet: iPad first. Device data migrations run once per browser (`db1e53d`).
+- Status (as of last commit 2026-11-28):
+  - Registration: check-in with rounds, Codabar card scanning (`b0524ec`), admin event rename, readable column names in `checkin-login` (`5129214`, 2026-11-25).
+  - Runsheet: last change `db1e53d`, mic assignments per cue. Not yet tested on a real iPad.
+  - Working tree was clean at snapshot.
+- Known issues:
+  - Pages source must be "GitHub Actions" (repo Settings > Pages). With branch source, `/registration/` and `/runsheet/` return 404. This happened on 2026-11-27; a redeploy fixed it.
+  - A changed Runsheet default only reaches a device once its migration flag is set. If content changes after a device has run it, clear that device's storage or re-enter the edits.
+  - No automated tests.
+- External services (names only): Supabase (Postgres, Edge Function `checkin-login`, RPCs), GitHub Pages, GitHub Actions, Google Fonts (Runsheet).
+- Secrets: `Registration/.env.local` is gitignored. Never print it.
+- Never add member codes or personal names to tracked files.
